@@ -4,11 +4,28 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { TIPOS, OFICIAL, cargar, guardar, fecha, recordar, cancelar } from './lib';
 
-// Temporal: consulta no oficial del Sorteo de Navidad 2026. Se oculta sola el 24/12.
-const PROVISIONAL = 'https://as.com/actualidad/sorteos/lista-de-premios-de-la-loteria-navidad-2026-en-directo-comprueba-numeros-y-decimos-premiados-y-donde-ha-caido-el-gordo-f202612-n/';
-const HASTA = new Date(2026, 11, 24);
+// Fuente provisional NO oficial (datos de RTVE): github.com/pclemente/NumerosLoteriaNavidad
+const FUENTE = 'https://api-loteria.pabloclementeperez.com/output/LoteriaNavidad.json';
 
 const euros = (n) => n.toFixed(2).replace('.', ',') + ' €';
+
+const neto = (porDecimo, importe) => {
+  const parte = importe / 20;
+  return (porDecimo - Math.max(0, porDecimo - 40000) * 0.2) * parte;
+};
+
+const Provisional = ({ x, res }) => {
+  if (!res || res.status === 0) return <Text style={s.estado}>Pendiente: aún sin resultados</Text>;
+  // La fuente da euros por serie; un décimo cobra la décima parte
+  const p = Number(res.data[String(Number(x.num))] || 0) / 10;
+  if (!p) return <Text style={s.estado}>{res.status === 1 ? 'Sin premio por ahora (sorteo en curso)' : 'No premiado (provisional)'}</Text>;
+  return (
+    <View style={s.neto}>
+      <Text style={s.texto}>Premiado (provisional): {euros(p * x.importe / 20)} brutos</Text>
+      <Text style={s.netoT}>Te quedarían {euros(neto(p, x.importe))}</Text>
+    </View>
+  );
+};
 
 const Boton = ({ t, onPress, suave }) => (
   <Pressable onPress={onPress} style={({ pressed }) => [s.btn, suave && s.suave, pressed && { opacity: 0.7 }]}>
@@ -53,6 +70,29 @@ export default function App() {
   const [dia, setDia] = useState('06/01/2027');
   const [imp, setImp] = useState('20');
   const [nota, setNota] = useState('');
+  const [res, setRes] = useState(null);
+  const [aviso, setAviso] = useState('');
+
+  const comprobar = async () => {
+    setAviso('Comprobando…');
+    const ctrl = new AbortController();
+    const corte = setTimeout(() => ctrl.abort(), 15000);
+    try {
+      const r = await fetch(FUENTE + '?t=' + Date.now(), { signal: ctrl.signal });
+      const data = await r.json();
+      if (!r.ok || data.year !== '2026') throw new Error();
+      setRes({ data, status: Number(data.status), hora: new Date().toLocaleTimeString('es-ES') });
+      setAviso('');
+    } catch {
+      setAviso('No se pudo comprobar. Revisa la conexión y vuelve a intentarlo.');
+    } finally { clearTimeout(corte); }
+  };
+
+  useEffect(() => {
+    comprobar();
+    const cada = setInterval(comprobar, 180000);
+    return () => clearInterval(cada);
+  }, []);
 
   useEffect(() => {
     cargar().then(setLista).catch(() => Alert.alert('Error', 'No se pudieron leer tus décimos. Cierra y vuelve a abrir la app.'));
@@ -118,26 +158,24 @@ export default function App() {
               <Boton t="Guardar" onPress={anadir} />
             </View>
           )}
+          <Boton t="Comprobar Navidad ahora" onPress={comprobar} />
+          <Text style={s.gris}>
+            {aviso || (res ? 'Última comprobación: ' + res.hora : '')}{'\n'}Resultados provisionales, fuente no oficial (datos de RTVE). Confirma en SELAE.
+          </Text>
           {!lista.length && <Text style={s.gris}>Aún no tienes décimos. Añade el primero.</Text>}
           {lista.map((x) => (
             <View key={x.id} style={s.card}>
               <Text style={s.num}>{x.num}</Text>
               <Text style={s.texto}>{x.tipo}, {x.dia}, {euros(x.importe)}</Text>
               {!!x.nota && <Text style={s.gris}>{x.nota}</Text>}
-              <Text style={s.estado}>Pendiente de verificar</Text>
+              {x.tipo === 'Navidad' ? <Provisional x={x} res={res} /> : <><Text style={s.estado}>Pendiente de verificar</Text>
               <Premio x={x} onGuardar={async (premio, precio) => {
                 if (await persistir(lista.map((y) => (y.id === x.id ? { ...y, premio, precio } : y))))
                   Alert.alert(premio ? 'Premio guardado' : 'Sin premio anotado');
-              }} />
+              }} /></>}
               <Pressable onPress={() => borrar(x)}><Text style={s.gris}>Eliminar</Text></Pressable>
             </View>
           ))}
-          {new Date() < HASTA && (
-            <View style={{ gap: 6 }}>
-              <Boton t="Comprobar Navidad en AS (provisional)" onPress={() => Linking.openURL(PROVISIONAL)} />
-              <Text style={s.gris}>AS no es una fuente oficial. Confirma cualquier premio en SELAE.</Text>
-            </View>
-          )}
           <Boton suave t="Ver resultados oficiales (SELAE)" onPress={() => Linking.openURL(OFICIAL)} />
           {!!lista.length && <Boton suave t="Exportar mis décimos" onPress={() => Share.share({ message: JSON.stringify(lista, null, 2) })} />}
         </ScrollView>
