@@ -4,6 +4,10 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { TIPOS, OFICIAL, cargar, guardar, fecha, recordar, cancelar } from './lib';
 
+// Temporal: consulta no oficial del Sorteo de Navidad 2026. Se oculta sola el 24/12.
+const PROVISIONAL = 'https://as.com/actualidad/sorteos/lista-de-premios-de-la-loteria-navidad-2026-en-directo-comprueba-numeros-y-decimos-premiados-y-donde-ha-caido-el-gordo-f202612-n/';
+const HASTA = new Date(2026, 11, 24);
+
 const euros = (n) => n.toFixed(2).replace('.', ',') + ' €';
 
 const Boton = ({ t, onPress, suave }) => (
@@ -97,7 +101,11 @@ export default function App() {
           {alta && (
             <View style={s.card}>
               <View style={s.fila}>
-                {TIPOS.map((t) => <Boton key={t} t={t} suave={t !== tipo} onPress={() => setTipo(t)} />)}
+                {TIPOS.map((t) => <Boton key={t} t={t} suave={t !== tipo} onPress={() => {
+                  setTipo(t);
+                  if (t === 'Navidad') setDia('22/12/2026');
+                  if (t === 'El Niño') setDia('06/01/2027');
+                }} />)}
               </View>
               <Text style={s.gris}>Números (separa varios con espacios)</Text>
               <TextInput style={s.input} value={nums} onChangeText={setNums} keyboardType="phone-pad" multiline />
@@ -124,6 +132,12 @@ export default function App() {
               <Pressable onPress={() => borrar(x)}><Text style={s.gris}>Eliminar</Text></Pressable>
             </View>
           ))}
+          {new Date() < HASTA && (
+            <View style={{ gap: 6 }}>
+              <Boton t="Comprobar Navidad en AS (provisional)" onPress={() => Linking.openURL(PROVISIONAL)} />
+              <Text style={s.gris}>AS no es una fuente oficial. Confirma cualquier premio en SELAE.</Text>
+            </View>
+          )}
           <Boton suave t="Ver resultados oficiales (SELAE)" onPress={() => Linking.openURL(OFICIAL)} />
           {!!lista.length && <Boton suave t="Exportar mis décimos" onPress={() => Share.share({ message: JSON.stringify(lista, null, 2) })} />}
         </ScrollView>
