@@ -23,6 +23,11 @@
     },
     "plugins": [
       "expo-notifications"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "cc336cc4-2461-4d93-a0fd-4ba4d5c7144d"
+      }
+    }
   }
 }
